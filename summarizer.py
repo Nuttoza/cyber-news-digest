@@ -18,6 +18,7 @@ SYSTEM_PROMPT = """คุณคือนักวิเคราะห์ภั�
 
 ให้ตอบกลับเป็น JSON Schema ตามรูปแบบนี้เท่านั้น:
 {
+  "is_cybersecurity": true,
   "thai_title": "หัวข้อข่าวภาษาไทยที่กระชับ ตรงประเด็น สละสลวย (ความยาวประมาณ 1-2 บรรทัด)",
   "iocs": "รหัส CVE ที่เกี่ยวข้อง หรือชื่อมัลแวร์/กลุ่มแฮกเกอร์/เทคนิค หรือ IOC สั้นๆ (ถ้าไม่มีให้ระบุ 'ไม่มี')",
   "key_points": [
@@ -40,6 +41,7 @@ SYSTEM_PROMPT = """คุณคือนักวิเคราะห์ภั�
 4. ใน 'recommendations' ให้ระบุแนวทางป้องกัน การเฝ้าระวัง หรือข้อเสนอแนะสำหรับ SOC/System Admin เป็นข้อย่อยสั้นๆ 2-3 ข้อ (เช่น การอัปเดตแพตช์, การตรวจสอบ Log, การบล็อก IOC)
 5. ใน 'iocs' ให้ระบุรหัส CVE หรือชื่อภัยคุกคามสั้นๆ หากไม่มีให้ระบุ 'ไม่มี'
 6. ใน 'source' ให้ระบุชื่อสำนักข่าวสั้นๆ
+7. ให้ตั้งค่า "is_cybersecurity" เป็น false ทันทีหากข่าวนั้นไม่เกี่ยวกับความมั่นคงปลอดภัยทางไซเบอร์ (เช่น สภาพอากาศ มลพิษทางอากาศ การเมือง เศรษฐกิจทั่วไป)
 """
 
 def clean_bullet_item(text: str) -> str:
@@ -126,6 +128,9 @@ def summarize_article(article: Dict[str, Any], api_key: str = "", model_name: st
     if api_key and api_key.strip():
         try:
             ai_data = call_gemini_api(api_key, model_name, article)
+            if ai_data.get("is_cybersecurity") is False:
+                print(f"[-] Skipped non-cybersecurity article by AI: {article.get('title', '')[:60]}")
+                return None
             thai_title = ai_data.get("thai_title", article.get("title", ""))
             iocs = ai_data.get("iocs", regex_ioc_str)
             if not iocs or iocs.strip() == "" or iocs.lower() in ("none", "null"):
@@ -187,11 +192,14 @@ def summarize_article(article: Dict[str, Any], api_key: str = "", model_name: st
         "published": article.get("published", "")
     }
 
-def process_all_articles(articles: List[Dict[str, Any]], api_key: str = "", model_name: str = "gemini-3.1-flash-lite") -> List[Dict[str, Any]]:
-    """Processes a list of raw articles into formatted digests."""
+def process_all_articles(articles: List[Dict[str, Any]], api_key: str = "", model_name: str = "gemini-3.1-flash-lite", target_count: int = 5) -> List[Dict[str, Any]]:
+    """Processes candidate articles into formatted digests, skipping non-cybersecurity articles."""
     results = []
     for idx, art in enumerate(articles, 1):
-        print(f"[*] Processing news #{idx}/{len(articles)}: {art.get('title', '')[:50]}...")
+        if len(results) >= target_count:
+            break
+        print(f"[*] Processing candidate #{idx}/{len(articles)}: {art.get('title', '')[:50]}...")
         processed = summarize_article(art, api_key=api_key, model_name=model_name)
-        results.append(processed)
+        if processed is not None:
+            results.append(processed)
     return results

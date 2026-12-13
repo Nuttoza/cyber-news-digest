@@ -96,15 +96,15 @@ def main():
     print("================================================================================")
 
     print("\n[1/3] กำลังดึงข่าวจากแหล่งข้อมูลระดับโลก (RSS Feeds) พร้อมตรวจสอบ IOC และกำจัดข่าวซ้ำ...")
-    raw_articles = get_top_cyber_news(feed_sources, time_window_hours=hours, top_n=count, min_stories=3)
+    raw_articles = get_top_cyber_news(feed_sources, time_window_hours=hours, top_n=count + 3, min_stories=3)
     if not raw_articles:
         print("[-] ไม่พบข่าวใหม่ในช่วงเวลาดังกล่าว")
         sys.exit(0)
 
-    print(f"[+] คัดเลือกข่าวที่ไม่ซ้ำซ้อนและมีรายละเอียด/IOC สมบูรณ์ที่สุดได้ {len(raw_articles)} ข่าว")
+    print(f"[+] คัดเลือกข่าวที่ไม่ซ้ำซ้อนและมีรายละเอียด/IOC สมบูรณ์ที่สุดได้ {len(raw_articles)} ข่าว (เผื่อสำรอง)")
 
     print("\n[2/3] กำลังวิเคราะห์ แปลสรุปภาษาไทย วิเคราะห์ผลกระทบความมั่นคงไทย และสกัด IOC...")
-    processed = process_all_articles(raw_articles, api_key=api_key, model_name=model_name)
+    processed = process_all_articles(raw_articles, api_key=api_key, model_name=model_name, target_count=count)
 
     print("\n================================================================================")
     print("ผลลัพธ์สรุปข่าวไซเบอร์ประจำวัน:")

@@ -160,13 +160,16 @@ THAILAND_SUBSTRING_KEYWORDS = [
 ]
 
 # General cybersecurity terms used to filter out non-cyber noise from Google News feeds
-CYBER_RELEVANCE_KEYWORDS = [
-    "cyber", "hack", "hacker", "hackers", "hacking", "malware", "ransomware",
-    "phishing", "breach", "data leak", "leaked", "vulnerability", "vulnerabilities",
-    "zero-day", "0-day", "cve-", "exploit", "apt", "trojan", "botnet", "ddos",
-    "infostealer", "stealer", "espionage", "backdoor", "thaicert", "ncsa",
-    "check point", "fortinet", "cisco", "palo alto", "threat actor", "scam",
-    "ไซเบอร์", "แฮก", "มัลแวร์", "ช่องโหว่", "ข้อมูลรั่ว"
+CYBER_SUBSTRING_KEYWORDS = [
+    "cyber", "cve-", "ไซเบอร์", "แฮก", "มัลแวร์", "ช่องโหว่", "ข้อมูลรั่ว"
+]
+CYBER_WORD_KEYWORDS = [
+    "hack", "hacker", "hackers", "hacking", "hacked", "malware", "ransomware",
+    "phishing", "data breach", "security breach", "cyber breach", "data leak",
+    "leaked", "vulnerability", "vulnerabilities", "zero-day", "0-day", "exploit",
+    "exploited", "apt", "trojan", "botnet", "ddos", "infostealer", "stealer",
+    "espionage", "backdoor", "thaicert", "ncsa", "check point", "fortinet",
+    "cisco", "palo alto", "threat actor", "scam"
 ]
 
 def check_priority_vendor(text: str) -> bool:
@@ -193,7 +196,9 @@ def check_thailand_related(text: str) -> bool:
 def is_cybersecurity_relevant(text: str) -> bool:
     """Checks if an article from a general news feed is genuinely about cybersecurity."""
     text_lower = text.lower()
-    return any(kw in text_lower for kw in CYBER_RELEVANCE_KEYWORDS)
+    if any(kw in text_lower for kw in CYBER_SUBSTRING_KEYWORDS):
+        return True
+    return any(re.search(r"\b" + re.escape(kw) + r"\b", text_lower) for kw in CYBER_WORD_KEYWORDS)
 
 def calculate_article_score(title: str, summary: str) -> int:
     """
@@ -396,10 +401,10 @@ def fetch_feed_articles(source_name: str, feed_url: str, time_window_hours: int 
         if not title or not link:
             continue
 
-        # For general search feeds like Google News, require both Thailand & cybersecurity relevance
+        # Require headline itself to be cybersecurity-relevant so unrelated Google News <description> links don't leak in
         if "google news" in source_name.lower():
             combined_text = f"{title} {summary}"
-            if not (check_thailand_related(combined_text) and is_cybersecurity_relevant(combined_text)):
+            if not (check_thailand_related(combined_text) and is_cybersecurity_relevant(title)):
                 continue
 
         score = calculate_article_score(title, summary)
