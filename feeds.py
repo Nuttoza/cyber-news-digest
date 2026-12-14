@@ -262,10 +262,12 @@ def get_article_detail_score(article: Dict[str, Any]) -> float:
     is_thailand = check_thailand_related(text)
     thailand_boost = 250.0 if is_thailand else 0.0
     vendor_boost = 150.0 if is_priority else 0.0
+    source_boost = 0.0 if "google news" in article.get("source", "").lower() else 20.0
 
     score = (
         thailand_boost +                       # Highest priority for Thailand-related cyber news
         vendor_boost +                         # Top priority for Palo, Fortinet, Cisco
+        source_boost +                         # Prefer dedicated cyber outlets over general Google News
         len(cves) * 30.0 +                     # CVE presence
         total_iocs * 10.0 +                    # Other IOCs (IP, Hash)
         article.get("score", 0) * 1.5 +        # Base threat & severity score
@@ -401,10 +403,9 @@ def fetch_feed_articles(source_name: str, feed_url: str, time_window_hours: int 
         if not title or not link:
             continue
 
-        # Require headline itself to be cybersecurity-relevant so unrelated Google News <description> links don't leak in
+        # Require headline itself to be cybersecurity-relevant; Thailand-related news gets priority later
         if "google news" in source_name.lower():
-            combined_text = f"{title} {summary}"
-            if not (check_thailand_related(combined_text) and is_cybersecurity_relevant(title)):
+            if not is_cybersecurity_relevant(title):
                 continue
 
         score = calculate_article_score(title, summary)
@@ -428,7 +429,7 @@ def get_top_cyber_news(feed_sources: List[Dict[str, Any]], time_window_hours: in
     prioritizes Thailand-related news, Palo Alto / Fortinet / Cisco, and dangerous threats,
     and expands the window to 48h/72h when the primary window has fewer than top_n stories.
     """
-    fetch_window = max(time_window_hours, 72)
+    fetch_window = max(time_window_hours, 168)
     all_articles = []
     for source in feed_sources:
         if not source.get("enabled", True):
@@ -445,7 +446,7 @@ def get_top_cyber_news(feed_sources: List[Dict[str, Any]], time_window_hours: in
     selected = deduplicate_and_rank_articles(primary, min_n=min_stories, max_n=top_n) if primary else []
 
     if len(selected) < top_n:
-        for window in (48, 72):
+        for window in (48, 72, 168):
             if window <= time_window_hours or len(selected) >= top_n:
                 continue
             wider = [a for a in all_articles if a.get("age_hours", 0.0) <= window]
