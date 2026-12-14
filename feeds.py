@@ -408,6 +408,7 @@ def fetch_feed_articles(source_name: str, feed_url: str, time_window_hours: int 
                 continue
 
         score = calculate_article_score(title, summary)
+        age_hours = (now_utc - pub_dt).total_seconds() / 3600.0 if pub_dt else 0.0
 
         articles.append({
             "source": source_name,
@@ -415,6 +416,7 @@ def fetch_feed_articles(source_name: str, feed_url: str, time_window_hours: int 
             "link": link,
             "summary": summary,
             "published": pub_dt.isoformat() if pub_dt else "Recent",
+            "age_hours": age_hours,
             "score": score
         })
 
@@ -423,21 +425,46 @@ def fetch_feed_articles(source_name: str, feed_url: str, time_window_hours: int 
 def get_top_cyber_news(feed_sources: List[Dict[str, Any]], time_window_hours: int = 24, top_n: int = 5, min_stories: int = 3) -> List[Dict[str, Any]]:
     """
     Aggregates all enabled feeds, deduplicates stories sharing the same IOC or incident,
-    prioritizes Palo Alto / Fortinet / Cisco and dangerous threats,
-    and returns 3 to 5 unique, non-overlapping articles with the highest detail.
+    prioritizes Thailand-related news, Palo Alto / Fortinet / Cisco, and dangerous threats,
+    and expands the window to 48h/72h when the primary window has fewer than top_n stories.
     """
+    fetch_window = max(time_window_hours, 72)
     all_articles = []
     for source in feed_sources:
         if not source.get("enabled", True):
             continue
         name = source["name"]
         url = source["url"]
-        fetched = fetch_feed_articles(name, url, time_window_hours=time_window_hours)
+        fetched = fetch_feed_articles(name, url, time_window_hours=fetch_window)
         all_articles.extend(fetched)
 
     if not all_articles:
         return []
 
-    # Deduplicate and rank: Prioritize Palo/Fortinet/Cisco -> Critical/Dangerous threats -> General
-    selected = deduplicate_and_rank_articles(all_articles, min_n=min_stories, max_n=top_n)
-    return selected
+    primary = [a for a in all_articles if a.get("age_hours", 0.0) <= time_window_hours]
+    selected = deduplicate_and_rank_articles(primary, min_n=min_stories, max_n=top_n) if primary else []
+
+    if len(selected) < top_n:
+        for window in (48, 72):
+            if window <= time_window_hours or len(selected) >= top_n:
+                continue
+            wider = [a for a in all_articles if a.get("age_hours", 0.0) <= window]
+            if not wider:
+                continue
+            wider_ranked = deduplicate_and_rank_articles(wider, min_n=min_stories, max_n=len(wider))
+            seen_links = {ex.get("link") for ex in selected}
+            added = 0
+            for cand in wider_ranked:
+                if len(selected) >= top_n:
+                    break
+                if cand.get("link") in seen_links:
+                    continue
+                if any(are_articles_duplicate(cand, ex) for ex in selected):
+                    continue
+                selected.append(cand)
+                seen_links.add(cand.get("link"))
+                added += 1
+            if added:
+                print(f"[*] ช่วง {time_window_hours} ชม. มีข่าวไม่ครบ — ขยายช่วงเวลาเป็น {window} ชม. เพื่อเติมข่าวให้ครบ")
+
+    return selected[:top_n]
