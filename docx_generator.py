@@ -237,7 +237,7 @@ def calculate_issue_no(dt: Optional[datetime] = None) -> str:
     issue_num = max(1, diff_days)
     return f"{issue_num:02d}/{year_be}"
 
-def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, date_str: str = "", logo_path: Optional[str] = None, issue_no: Optional[str] = None) -> str:
+def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, date_str: str = "", logo_path: Optional[str] = None, issue_no: Optional[str] = None, font_scale: float = 1.0) -> str:
     """
     Creates the official Cyber Threat Digest Word document (.docx)
     matching the latest Cyber Center template:
@@ -247,6 +247,17 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
     - หัวข้อข่าว, IOC, สาระสำคัญ, แนวทางป้องกัน: left-top
     - Exactly 1 page
     """
+    margin_v = max(0.20, round(0.32 * font_scale, 2))
+    idx_pt = round(12.5 * font_scale, 1)
+    title_pt = round(12.0 * font_scale, 1)
+    body_pt = round(11.5 * font_scale, 1)
+    link_pt = round(11.0 * font_scale, 1)
+    line_sp = max(1.0, round(1.15 - (1.0 - font_scale) * 0.6, 2))
+    pad_v = max(6, int(15 * font_scale))
+    p_after_pt = max(0.5, round(2.0 * font_scale, 1))
+    hdr_pad_v = max(18, int(30 * font_scale))
+    logo_w = round(0.92 * min(1.0, font_scale + 0.05), 2) if font_scale < 1.0 else 0.92
+
     doc = Document()
 
     # Portrait A4 with compact margins
@@ -254,8 +265,8 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
     section.orientation = WD_ORIENT.PORTRAIT
     section.page_width = Inches(8.27)
     section.page_height = Inches(11.69)
-    section.top_margin = Inches(0.32)
-    section.bottom_margin = Inches(0.32)
+    section.top_margin = Inches(margin_v)
+    section.bottom_margin = Inches(margin_v)
     section.left_margin = Inches(0.35)
     section.right_margin = Inches(0.35)
 
@@ -290,7 +301,7 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
     p_logo.paragraph_format.line_spacing = None
     if logo_path and os.path.exists(logo_path):
         r_logo = p_logo.add_run()
-        r_logo.add_picture(logo_path, width=Inches(0.92))
+        r_logo.add_picture(logo_path, width=Inches(logo_w))
 
     p_title1 = col_title.paragraphs[0]
     p_title1.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -343,7 +354,7 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
     for i, title in enumerate(headers):
         cell = hdr_row.cells[i]
         set_cell_background(cell, "1F4E79")
-        set_cell_margins(cell, top=30, bottom=30, left=20, right=20)
+        set_cell_margins(cell, top=hdr_pad_v, bottom=hdr_pad_v, left=20, right=20)
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
 
         p = cell.paragraphs[0]
@@ -363,28 +374,28 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
         # Col 0: ลำดับ (Center - Top)
         c0 = row.cells[0]
         c0.vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        set_cell_margins(c0, top=15, bottom=15, left=15, right=15)
+        set_cell_margins(c0, top=pad_v, bottom=pad_v, left=15, right=15)
         p0 = c0.paragraphs[0]
         p0.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p0.paragraph_format.space_before = Pt(0)
         p0.paragraph_format.space_after = Pt(0)
-        p0.paragraph_format.line_spacing = 1.15
+        p0.paragraph_format.line_spacing = line_sp
         r0 = p0.add_run(str(idx))
-        apply_thai_font(r0, font_name=FONT_NAME, size_pt=12.5, bold=True)
+        apply_thai_font(r0, font_name=FONT_NAME, size_pt=idx_pt, bold=True)
 
         # Col 1: หัวข้อข่าว + ลิงก์แหล่งข่าว (Left - Top)
         c1 = row.cells[1]
         c1.vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        set_cell_margins(c1, top=15, bottom=15, left=25, right=25)
+        set_cell_margins(c1, top=pad_v, bottom=pad_v, left=25, right=25)
         p1 = c1.paragraphs[0]
         p1.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p1.paragraph_format.space_before = Pt(0)
-        p1.paragraph_format.space_after = Pt(2)
-        p1.paragraph_format.line_spacing = 1.15
+        p1.paragraph_format.space_after = Pt(p_after_pt)
+        p1.paragraph_format.line_spacing = line_sp
         raw_title = item.get("title", "")
         segmented_title = insert_thai_word_breaks(raw_title)
         r1 = p1.add_run(segmented_title)
-        apply_thai_font(r1, font_name=FONT_NAME, size_pt=12, bold=True, color_rgb=RGBColor(10, 10, 10))
+        apply_thai_font(r1, font_name=FONT_NAME, size_pt=title_pt, bold=True, color_rgb=RGBColor(10, 10, 10))
 
         # Hyperlink with source name below the title
         source_val = item.get("source", "แหล่งข่าว")
@@ -393,30 +404,30 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
         p1_link.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p1_link.paragraph_format.space_before = Pt(1)
         p1_link.paragraph_format.space_after = Pt(0)
-        p1_link.paragraph_format.line_spacing = 1.15
+        p1_link.paragraph_format.line_spacing = line_sp
         if link_val:
-            add_hyperlink(p1_link, link_val, source_val, font_name=FONT_NAME, size_pt=11, color_rgb="2E75B6")
+            add_hyperlink(p1_link, link_val, source_val, font_name=FONT_NAME, size_pt=link_pt, color_rgb="2E75B6")
         else:
             r1_link = p1_link.add_run(source_val)
-            apply_thai_font(r1_link, font_name=FONT_NAME, size_pt=11, color_rgb=RGBColor(46, 117, 182), underline=True)
+            apply_thai_font(r1_link, font_name=FONT_NAME, size_pt=link_pt, color_rgb=RGBColor(46, 117, 182), underline=True)
 
         # Col 2: IOC (Left - Top) - Light Amber Background #FBF2D3
         c2 = row.cells[2]
         c2.vertical_alignment = WD_ALIGN_VERTICAL.TOP
         set_cell_background(c2, "FBF2D3")
-        set_cell_margins(c2, top=15, bottom=15, left=20, right=20)
+        set_cell_margins(c2, top=pad_v, bottom=pad_v, left=20, right=20)
         p2 = c2.paragraphs[0]
         p2.alignment = WD_ALIGN_PARAGRAPH.LEFT
         p2.paragraph_format.space_before = Pt(0)
         p2.paragraph_format.space_after = Pt(0)
-        p2.paragraph_format.line_spacing = 1.15
+        p2.paragraph_format.line_spacing = line_sp
         r2 = p2.add_run(item.get("iocs", "ไม่มี"))
-        apply_thai_font(r2, font_name=FONT_NAME, size_pt=11.5, color_rgb=RGBColor(15, 15, 15))
+        apply_thai_font(r2, font_name=FONT_NAME, size_pt=body_pt, color_rgb=RGBColor(15, 15, 15))
 
         # Col 3: สาระสำคัญ / ผลกระทบ (Left - Top)
         c3 = row.cells[3]
         c3.vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        set_cell_margins(c3, top=15, bottom=15, left=25, right=25)
+        set_cell_margins(c3, top=pad_v, bottom=pad_v, left=25, right=25)
 
         bullets_imp = item.get("key_points", [])
         if not bullets_imp and item.get("summary"):
@@ -431,15 +442,15 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
             p3 = c3.paragraphs[0] if b_idx == 0 else c3.add_paragraph()
             p3.alignment = WD_ALIGN_PARAGRAPH.LEFT
             p3.paragraph_format.space_before = Pt(0)
-            p3.paragraph_format.space_after = Pt(2)
-            p3.paragraph_format.line_spacing = 1.15
+            p3.paragraph_format.space_after = Pt(p_after_pt)
+            p3.paragraph_format.line_spacing = line_sp
             r3 = p3.add_run(fmt_bullet)
-            apply_thai_font(r3, font_name=FONT_NAME, size_pt=11.5, color_rgb=RGBColor(15, 15, 15))
+            apply_thai_font(r3, font_name=FONT_NAME, size_pt=body_pt, color_rgb=RGBColor(15, 15, 15))
 
         # Col 4: แนวทางป้องกัน / ข้อเสนอแนะ (Left - Top)
         c4 = row.cells[4]
         c4.vertical_alignment = WD_ALIGN_VERTICAL.TOP
-        set_cell_margins(c4, top=15, bottom=15, left=25, right=25)
+        set_cell_margins(c4, top=pad_v, bottom=pad_v, left=25, right=25)
 
         bullets_rec = item.get("recommendations", [])
         if not bullets_rec and item.get("soc_recommendation"):
@@ -454,10 +465,10 @@ def create_cyber_digest_docx(articles: List[Dict[str, Any]], output_path: str, d
             p4 = c4.paragraphs[0] if b_idx == 0 else c4.add_paragraph()
             p4.alignment = WD_ALIGN_PARAGRAPH.LEFT
             p4.paragraph_format.space_before = Pt(0)
-            p4.paragraph_format.space_after = Pt(2)
-            p4.paragraph_format.line_spacing = 1.15
+            p4.paragraph_format.space_after = Pt(p_after_pt)
+            p4.paragraph_format.line_spacing = line_sp
             r4 = p4.add_run(fmt_bullet)
-            apply_thai_font(r4, font_name=FONT_NAME, size_pt=11.5, color_rgb=RGBColor(15, 15, 15))
+            apply_thai_font(r4, font_name=FONT_NAME, size_pt=body_pt, color_rgb=RGBColor(15, 15, 15))
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     doc.save(output_path)

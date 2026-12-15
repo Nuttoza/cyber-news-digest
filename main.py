@@ -71,6 +71,25 @@ def convert_to_pdf(docx_path: str, pdf_path: str) -> bool:
 
     return False
 
+def generate_one_page_report(processed: list, docx_file: str, pdf_file: str) -> bool:
+    """Generates .docx and .pdf, scaling down fonts/spacing if needed to fit on 1 A4 page."""
+    import pymupdf
+
+    for scale in (1.0, 0.92, 0.85, 0.78, 0.72):
+        create_cyber_digest_docx(processed, docx_file, font_scale=scale)
+        if os.path.exists(pdf_file):
+            os.remove(pdf_file)
+        if not convert_to_pdf(docx_file, pdf_file):
+            return False
+        with pymupdf.open(pdf_file) as check_doc:
+            page_count = len(check_doc)
+        if page_count <= 1:
+            if scale < 1.0:
+                print(f"[+] ปรับสเกลอัตโนมัติ (scale={scale}) เพื่อให้ครบ {len(processed)} ข่าวพอดี 1 หน้า A4")
+            return True
+        print(f"[*] เอกสารล้นเป็น {page_count} หน้า (scale={scale}) — กำลังย่อขนาดให้พอดี 1 หน้า...")
+    return os.path.exists(pdf_file)
+
 def main():
     parser = argparse.ArgumentParser(description="Cyber Threat News Aggregator & Thai Summarizer")
     parser.add_argument("--hours", type=int, help="Time window in hours (default: 24)")
@@ -139,36 +158,33 @@ def main():
     docx_file = os.path.join(output_dir, f"{file_stem}.docx")
     pdf_file = os.path.join(output_dir, f"{file_stem}.pdf")
 
-    # 1. Generate DOCX
-    create_cyber_digest_docx(processed, docx_file)
+    # 1. Generate DOCX & 2. Convert to PDF (auto-fit to 1 A4 page)
+    pdf_success = generate_one_page_report(processed, docx_file, pdf_file)
     print(f"[+] บันทึกเอกสาร Word (.docx) เรียบร้อย: {docx_file}")
-
-    # 2. Convert to PDF
-    pdf_success = convert_to_pdf(docx_file, pdf_file)
     if pdf_success:
         print(f"[+] บันทึกเอกสาร PDF (.pdf) เรียบร้อย: {pdf_file}")
         # 3. Generate preview image of the report page (cropped to table end)
         try:
             import pymupdf
             from PIL import Image, ImageChops
-            doc = pymupdf.open(pdf_file)
-            if len(doc) > 0:
-                page = doc[0]
-                pix = page.get_pixmap(dpi=150)
-                preview_png = os.path.join(output_dir, "latest_preview.png")
-                pix.save(preview_png)
+            with pymupdf.open(pdf_file) as doc:
+                if len(doc) > 0:
+                    page = doc[0]
+                    pix = page.get_pixmap(dpi=150)
+                    preview_png = os.path.join(output_dir, "latest_preview.png")
+                    pix.save(preview_png)
 
-                # Auto-crop bottom whitespace right at table end
-                im = Image.open(preview_png).convert("RGB")
-                bg = Image.new(im.mode, im.size, (255, 255, 255))
-                diff = ImageChops.difference(im, bg)
-                bbox = diff.getbbox()
-                if bbox:
-                    padding_bottom = 25
-                    crop_bottom = min(im.size[1], bbox[3] + padding_bottom)
-                    cropped = im.crop((0, 0, im.size[0], crop_bottom))
-                    cropped.save(preview_png)
-                print(f"[+] บันทึกรูปภาพพรีวิวหน้าเอกสารเรียบร้อย (ตัดพอดีขอบตาราง): {preview_png}")
+                    # Auto-crop bottom whitespace right at table end
+                    im = Image.open(preview_png).convert("RGB")
+                    bg = Image.new(im.mode, im.size, (255, 255, 255))
+                    diff = ImageChops.difference(im, bg)
+                    bbox = diff.getbbox()
+                    if bbox:
+                        padding_bottom = 25
+                        crop_bottom = min(im.size[1], bbox[3] + padding_bottom)
+                        cropped = im.crop((0, 0, im.size[0], crop_bottom))
+                        cropped.save(preview_png)
+                    print(f"[+] บันทึกรูปภาพพรีวิวหน้าเอกสารเรียบร้อย (ตัดพอดีขอบตาราง): {preview_png}")
         except Exception as e:
             print(f"[-] Warning: ไม่สามารถสร้างรูปพรีวิวได้: {e}")
     else:
